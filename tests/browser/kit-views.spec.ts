@@ -3,7 +3,10 @@
 // kit build leaves out. Kits are on by default, so the default browser suite runs it.
 import { expect, test, type Page } from '@playwright/test';
 import { LEGO_TECHNIC } from '../../utils/kitCatalog';
-import { createLessonProject, createSampleProject } from '../../utils/project';
+import { createGuideProject } from '../../utils/guideFigures';
+import { fitMechanismToTargetPath } from '../../utils/mechanismRecommendations';
+import { createMotionPathForTarget } from '../../utils/motion';
+import { applyProjectAction, createDefaultMechanism, createLessonProject, createSampleProject } from '../../utils/project';
 import { ACTION_COLORS } from '../../utils/sceneColors';
 import { KIT_PILOT, buildWith, gearCrankArm, goOptions, openLesson, openProjectFile, ownProject, pageErrors, teacherKit, withKit } from './kitHarness';
 
@@ -45,6 +48,31 @@ test.describe('kit views', () => {
     const blocker = page.getByTestId('assembly-kit-blocker');
     await expect(blocker).toContainText('Short sticks');
     await expect(blocker).toContainText('Fix: ground needs a 9-hole strip');
+    await blocker.getByRole('button', { name: 'Review' }).click();
+    await expect(page.getByTestId('workflow-stage-design')).toHaveAttribute('aria-current', 'step');
+    expect(errors).toEqual([]);
+  });
+
+  test('Assembly has no steps for a build that Blueprint does not let through: no kit turns a head', async ({ page }, testInfo) => {
+    const errors = pageErrors(page);
+    const guide = createGuideProject('elephant-trunk');
+    const { neck, head_top: top } = guide.skeleton!.joints;
+    const [length, middle] = [Math.hypot(top.position.x - neck.position.x, top.position.y - neck.position.y), Math.atan2(top.position.y - neck.position.y, top.position.x - neck.position.x)];
+    const points = Array.from({ length: 48 }, (_, step) => {
+      const [angle, away] = [middle + Math.PI / 18 * Math.cos(step / 24 * Math.PI), length * (1.05 + 0.05 * Math.sin(step / 24 * Math.PI))];
+      return { x: neck.position.x + away * Math.cos(angle), y: neck.position.y + away * Math.sin(angle) };
+    });
+    const nod = { ...createMotionPathForTarget(guide, 'part', 'head')!, id: 'nod', points };
+    const drawn = applyProjectAction({ ...guide, mechanisms: [], paths: {}, pathOrder: [] }, { type: 'upsert_path', path: nod });
+    const mechanism = fitMechanismToTargetPath(drawn, { ...createDefaultMechanism('4bar', 'nodding'), targetPathId: 'nod', targetPartId: 'head', targetAnchorJointId: 'head_top' }, 'nod');
+    await openProjectFile(page, testInfo, 'nod-lego', withKit(applyProjectAction(drawn, { type: 'upsert_mechanism', mechanism }), LEGO_TECHNIC));
+    await goStage(page, 'blueprint');
+    await expect(page.getByTestId('blueprint-control-panel')).toContainText('Four-bar linkage: Fix: use Fit motion for Head.');
+    await goStage(page, 'assembly');
+    const blocker = page.getByTestId('assembly-kit-blocker');
+    await expect(blocker).toContainText('Fix: use Fit motion for Head.');
+    await expect(page.getByTestId('assembly-step-list')).toHaveCount(0);
+    await expect(page.getByTestId('assembly-kit-step')).toHaveCount(0);
     await blocker.getByRole('button', { name: 'Review' }).click();
     await expect(page.getByTestId('workflow-stage-design')).toHaveAttribute('aria-current', 'step');
     expect(errors).toEqual([]);
