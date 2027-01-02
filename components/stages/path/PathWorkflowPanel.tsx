@@ -269,7 +269,11 @@ export const PathWorkflowPanel = ({
                 type="button"
                 key={path.id}
                 className="btn-secondary"
-                onClick={() => dispatch({ type: "upsert_path", path: { ...path, enabled: false } })}
+                onClick={() => {
+                  dispatch({ type: "upsert_path", path: { ...path, enabled: false } });
+                  // The student goes on with the one that stays.
+                  dispatch({ type: "select_path", pathId: path === selectedPath ? readiness.conflictPathIds[0] : selectedPath.id });
+                }}
               >
                 Disable {motionLabel(path)}
               </button>

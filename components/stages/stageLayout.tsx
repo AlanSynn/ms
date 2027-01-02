@@ -58,7 +58,7 @@ const keepPaneWheelOnPane = (event: React.WheelEvent<HTMLElement>) => {
     pane.scrollTop = nextScrollTop;
 };
 
-const COMPACT_STAGE_NAV_QUERY = '(max-width: 900px)';
+const COMPACT_STAGE_NAV_QUERY = '(max-width: 56.25rem)';
 
 let compactStageNavQuery: MediaQueryList | undefined;
 /** React asks in every render, so the browser reads the query only once. */

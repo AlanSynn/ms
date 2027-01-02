@@ -50,7 +50,7 @@
 .release-footer { flex: none; display: grid; gap: .65rem; padding-top: .8rem; margin-top: .6rem; border-top: 1px solid var(--ms-line); font-size: var(--ms-text-sm); }
 .release-footer:empty { display: none; }
 .release-continue { width: 100%; }
-@media (max-width: 900px) {
+@media (max-width: 56.25rem) {
   .support-backdrop { padding: 1rem; }
   .modal-sheet.support-panel { max-height: calc(100dvh - 2rem); }
 }

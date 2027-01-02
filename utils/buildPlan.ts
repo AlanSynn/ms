@@ -9,6 +9,7 @@ import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
 import { isPinned } from './kitBuildSteps';
+import { stripLine } from './workflowStatus';
 import { mechanismParts, PAPER_FASTENER, partLines, standParts } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
@@ -239,7 +240,7 @@ export const createBuildPlanV1 = (
     const warnings = uniqueStrings([
         ...(options.warnings ?? []),
         ...mechanisms.flatMap(mechanism => mechanism.recipe.warnings)
-    ]);
+    ].map(line => stripLine(project, line)!));
     const plan: BuildPlanV1 = {
         schema: BUILD_PLAN_SCHEMA_V1,
         version: 1,

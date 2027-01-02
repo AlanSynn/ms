@@ -249,13 +249,13 @@
       .canvas-bar.canvas-bar { position: relative; z-index: 45; flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; background: var(--ms-bg); box-shadow: 0 -1px 0 var(--ms-line); }
       .canvas-bar > div { display: flex; align-items: center; gap: .25rem; padding: .375rem .625rem; }
       .canvas-bar > div:empty { display: none; }
-      .canvas-bar-player { flex: 1 1 15rem; min-width: 0; }
+      .canvas-bar-player { flex: 1 1 15rem; }
       .player { flex: 1; min-width: 0; display: flex; align-items: center; gap: .625rem; }
       .player button { display: grid; place-items: center; flex: none; min-width: 2.25rem; min-height: 2.25rem; border: 1px solid var(--ms-line-control); border-radius: var(--ms-radius-md); background: var(--ms-bg); color: var(--ms-text); }
       .player button:hover:not(:disabled) { border-color: var(--ms-text-soft); background: var(--ms-bg-soft); }
       .player .player-play { min-width: 2.75rem; border-color: transparent; background: var(--ms-accent); color: #fff; }
       .player .player-play:hover:not(:disabled) { border-color: transparent; background: var(--ms-accent-hover); }
-      .player input { flex: 1 1 5rem; width: auto; min-width: 0; }
+      .player input { flex: 1 1 5rem; width: auto; min-width: 5rem; }
       .canvas-bar-view button, .show-list > summary { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; min-width: 2.5rem; min-height: 2.25rem; border: 1px solid transparent; border-radius: var(--ms-radius-md); background: transparent; color: var(--ms-text); padding: 0 .625rem; font-size: var(--ms-text-base); font-weight: 650; white-space: nowrap; cursor: pointer; }
       .canvas-bar-view button:hover, .show-list > summary:hover, .show-list[open] > summary { background: var(--ms-bg-strong); }
       .view-switch { display: flex; margin-right: .25rem; border-radius: var(--ms-radius-md); background: var(--ms-bg-strong); padding: .1875rem; }
@@ -556,14 +556,15 @@
       .support-find:hover { border-color: var(--ms-text-soft); background: var(--ms-bg-soft); }
       .support-new { border-radius: 999px; padding: .1rem .4rem; background: var(--ms-accent); color: #fff; font-size: var(--ms-text-xs); font-weight: 700; line-height: 1.2; }
       .support-entry:focus-visible { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
-      @media (min-width: 901px) and (max-width: 1180px) {
+      /* Widths in rem count in the text size that a student set in the browser: with large text a laptop gets the layout of a tablet. */
+      @media (min-width: 56.3125rem) and (max-width: 73.75rem) {
         /* No room for the stage chip beside the menus: it is hidden from sight only (the .sr-only pattern), so it stays the
            page's stage heading for screen readers. */
         .app-header .current-stage-title { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         .command-bar { gap: .1rem; }
         .command-bar summary, .support-entry { padding-inline: .42rem; }
       }
-      @media (max-width: 900px) {
+      @media (max-width: 56.25rem) {
         .command-bar { position: relative; flex-wrap: wrap; justify-content: flex-start; }
         .support-entries { margin-left: 0; }
       }
@@ -572,7 +573,7 @@
       .modal-sheet.part-notice { width: min(100%, 22rem); height: auto; }
       .command-menu { position: absolute; right: 0; top: calc(100% + .375rem); z-index: 20; min-width: 15rem; border: 1px solid var(--ms-line); border-radius: var(--ms-radius-lg); background: var(--ms-bg); box-shadow: var(--ms-shadow-float); padding: .3rem; display: grid; gap: .125rem; }
       /* The menus stand on the left here, so each opens to the right. On a phone all open at the edge. */
-      @media (max-width: 900px) { .command-menu { left: 0; right: auto; } }
+      @media (max-width: 56.25rem) { .command-menu { left: 0; right: auto; } }
       @media (max-width: 600px) { .command-bar details { position: static; } }
       .command-menu button { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; border-radius: var(--ms-radius-sm); background: transparent; color: var(--ms-text); padding: .4rem .6rem; text-align: left; font-size: var(--ms-text-base); font-weight: 500; }
       .command-menu button:hover { background: var(--ms-bg-strong); }
@@ -720,13 +721,13 @@
       .workspace-side-link.active { color: var(--ms-accent-strong); background: var(--ms-accent-soft); }
       /* Selected state never relies on color alone (WCAG 1.4.1): Cobalt Tint plus a 2px cobalt edge and a heavier label. */
       .btn-secondary.active, .chip.active, .assembly-step-button.active, .character-part-list-item.active, .motion-item.active { box-shadow: inset 0 0 0 1px var(--ms-accent); font-weight: 750; }
-      @media (min-width: 901px) and (max-width: 1180px) {
+      @media (min-width: 56.3125rem) and (max-width: 73.75rem) {
         .brand-kicker { display: none; }
         .app-header { gap: .7rem; padding: 0 .6rem; }
         .app-header-actions { gap: .4rem; }
         .quick-toolbar .btn-secondary, .quick-toolbar .btn-primary { padding-inline: .55rem; }
       }
-      @media (max-width: 900px) {
+      @media (max-width: 56.25rem) {
         body { overflow: auto; overscroll-behavior: auto; }
         .app-shell { display: block; height: auto; max-height: none; overflow: visible; }
         .app-rail, .workflow-rail { display: none; }
@@ -808,13 +809,15 @@
          (iPad portrait included) the page stacks and the document scrolls, so the shell keeps its natural height. */
       @supports (height: 100dvh) {
         :root { --ms-stage-body-height: calc(100dvh - var(--ms-header-height) - var(--ms-bottom-bars-height)); }
-        @media (min-width: 901px) {
+        @media (min-width: 56.3125rem) {
           .app-shell { height: 100dvh; max-height: 100dvh; }
         }
       }
       /* A finger gets a press target at least 44px across. */
       @media (pointer: coarse) {
         .btn-primary, .btn-secondary, .field, .compact-number, select, .toggle-row, .support-entry, .app-header-home, .command-menu button, .assembly-step-button, .character-part-list-item, .workspace-side-link, .blueprint-preview-tabs button { min-height: 2.75rem; }
+        /* Safari sets a min-height of its own on a select. */
+        select { height: 2.75rem; }
         button.chip, button.blueprint-pill, .command-bar summary, .canvas-bar button, .show-list > summary { min-width: 2.75rem; min-height: 2.75rem; }
         .lesson-ownership-actions .btn-secondary, .cut-outline-view-tools .btn-secondary, .cut-outline-mode-buttons .btn-secondary, .advanced-panel summary, .question-card-actions .blueprint-pill, .question-card-change { min-height: 2.75rem; }
         .command-bar summary { display: inline-flex; align-items: center; }

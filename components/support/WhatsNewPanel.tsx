@@ -59,11 +59,13 @@ const ReleaseEntry = ({ entry, scrollRoot, onRendered, onReveal, startup }: {
   </div>;
 };
 
-export const WhatsNewPanel = ({ entries, onRendered, onReveal, onClose, startup = false }: {
+export const WhatsNewPanel = ({ entries, onRendered, onReveal, onClose, notice, startup = false }: {
   entries: readonly ReleaseNote[];
   onRendered: (id: string) => void;
   onReveal: (id: FeatureId) => void;
   onClose: () => void;
+  /** Why Show me cannot show it now. */
+  notice?: string;
   startup?: boolean;
 }) => {
   const scrollRoot = useRef<HTMLDivElement>(null);
@@ -86,6 +88,7 @@ export const WhatsNewPanel = ({ entries, onRendered, onReveal, onClose, startup 
       </section>) : <p>No updates yet.</p>}
     </div>
     <div className="release-footer">
+      {notice && <p className="support-notice" role="status">{notice}</p>}
       {entries.length > 1 && <span className="support-muted">Scroll for more updates</span>}
       {startup && <button className="btn-primary release-continue" onClick={onClose}>Continue</button>}
     </div>

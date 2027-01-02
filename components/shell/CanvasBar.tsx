@@ -60,13 +60,14 @@ export const ViewButtons = ({ mode, onMode, onFit, zoomBy, layers, looks = [], o
     return () => { if (canvasView.current === view) canvasView.current = undefined; };
   });
   useEffect(() => {
-    const close = (event: PointerEvent) => {
+    const close = (event: Event) => {
       const list = listRef.current;
-      // It stays for the rest of the bar: somebody shows an arrow and then presses Play.
+      // A press or the keyboard goes on elsewhere. It stays for the rest of the bar: somebody shows an arrow and then presses Play.
       if (list?.open && !list.closest('.canvas-bar')?.contains(event.target as Node)) list.open = false;
     };
-    document.addEventListener('pointerdown', close, true);
-    return () => document.removeEventListener('pointerdown', close, true);
+    const events = ['pointerdown', 'focusin'];
+    events.forEach(name => document.addEventListener(name, close, true));
+    return () => events.forEach(name => document.removeEventListener(name, close, true));
   }, []);
   return <>
     <div className="view-switch" role="group" aria-label="2D or 3D">

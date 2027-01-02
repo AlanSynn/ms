@@ -61,6 +61,10 @@ try {
   worker.reply(0);
   instances[1].reply(0);
   await retry;
+  const wordless = client.request('list', { branchId: 'branch' });
+  const wordlessAssertion = assert.rejects(wordless, 'an error without a message is an error');
+  instances[1].onmessage?.({ data: { id: instances[1].requests[1].id, error: '', durationMs: 4 } });
+  await wordlessAssertion;
   const interrupted = client.request('list', { branchId: 'branch' });
   const interruptedAssertion = assert.rejects(interrupted, /closed/);
   client.dispose();

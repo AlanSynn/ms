@@ -1,6 +1,6 @@
 // The Group card dialog's steps (docs/class-space.md, "Lesson links"): which
 // group this is, a card's code, and what the group does next.
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, LogOut, Plus, RotateCcw, Upload, Users } from 'lucide-react';
 import type { ProjectSummary } from '../../shared/classProtocol';
 import type { ClassSync } from '../../runtime/classSpace/classSync';
@@ -53,11 +53,14 @@ const CardCode = ({ sync, dialog }: { sync: ClassSync; dialog: { code: string; e
   // A failed join keeps what was typed; opening this step again starts fresh.
   const [code, setCode] = useState(() => typedCode(dialog.code));
   const [remember, setRemember] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  // Join took the focus and was off for a moment.
+  useLayoutEffect(() => { if (dialog.error) field.current?.focus(); }, [dialog.error]);
   return <form className="class-dialog-body" onSubmit={event => { event.preventDefault(); void sync.join(code, remember); }}>
     <Head sync={sync} title="Group card" focus={false} />
     <label className="class-field">
       <span>Code</span>
-      <input className="class-code-input" data-testid="class-code-input" data-autofocus value={code} placeholder="ABCD-EFGH"
+      <input ref={field} className="class-code-input" data-testid="class-code-input" data-autofocus value={code} placeholder="ABCD-EFGH"
         autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" maxLength={9}
         aria-invalid={dialog.error ? true : undefined} aria-describedby={dialog.error ? 'class-code-error' : undefined}
         onChange={event => setCode(typedCode(event.currentTarget.value))} />

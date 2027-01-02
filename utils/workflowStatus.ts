@@ -54,7 +54,7 @@ export const workflowStatusFor = (
       ? `${selectedTarget.name} locked`
       : selectedPath && selectedPath.points.length >= 3
         ? "OK"
-        : "Need 3 points";
+        : "Draw 3 points";
     nextAction =
       selectedPath && selectedPath.points.length >= 3
         ? "Open Foundry"
