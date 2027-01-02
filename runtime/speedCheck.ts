@@ -168,16 +168,6 @@ export const checkSpeed = async (tell: (doing: string) => void): Promise<SpeedRe
     }
   }
 
-  tell("Changing the mechanism");
-  await open("design");
-  const changes: number[] = [];
-  for (const size of document.querySelectorAll<HTMLInputElement>('[data-testid="stage-right-inspector"] input[type="range"]:not(:disabled)')) {
-    const by = Number(size.step) || 1, from = Number(size.value);
-    const took = await untilPicture(() => slide(size, from + by > Number(size.max) ? from - by : from + by));
-    if (took) changes.push(took);
-    await pause(300);
-  }
-
   const played: SpeedRow[] = [];
   for (const step of ["path", "foundry", "assembly"] as const) {
     const name = `${step[0].toUpperCase()}${step.slice(1)}`;
@@ -200,6 +190,17 @@ export const checkSpeed = async (tell: (doing: string) => void): Promise<SpeedRe
     played.push({ what: `Playback in ${name}`, here: `${rate} a second`, good: "30 or more", slow: rate < 30 });
     button(/^Pause\b/)?.click();
     await pause(400);
+  }
+
+  // After Assembly, which has no steps for a mechanism that cannot be built.
+  tell("Changing the mechanism");
+  await open("design");
+  const changes: number[] = [];
+  for (const size of document.querySelectorAll<HTMLInputElement>('[data-testid="stage-right-inspector"] input[type="range"]:not(:disabled)')) {
+    const by = Number(size.step) || 1, from = Number(size.value);
+    const took = await untilPicture(() => slide(size, from + by > Number(size.max) ? from - by : from + by));
+    if (took) changes.push(took);
+    await pause(300);
   }
 
   tell("Dragging through the motion");
