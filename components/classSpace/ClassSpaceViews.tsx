@@ -111,6 +111,10 @@ const ClassDialog = ({ name, step, wide, onClose, children }: {
       (dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus({ preventScroll: true });
     }
   }, [step]);
+  // The first press loads the class space, which draws its own Group card button, so the focus has no way back to the old one.
+  useLayoutEffect(() => () => queueMicrotask(() => {
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="getting-started-group-card"], [data-testid="class-open-group-card"]')?.focus({ preventScroll: true });
+  }), []);
   return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={ref} role="dialog" aria-modal="true" aria-labelledby={`class-${name}-title`} tabIndex={-1} data-testid={`class-${name}-dialog`}
       className={`modal-sheet ${wide ? 'class-view-sheet' : 'class-dialog'}`}>
