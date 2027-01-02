@@ -128,7 +128,7 @@ export const buildMechanismBuildStepsV1 = (
         coordRoles: ['motion'],
         zMm: 0,
         instruction: `Turn ${drive} slowly.${moved.length ? ` ${listWords(moved)} should move as shown.` : ''}`,
-        check: recipe.warnings[0] ?? 'Motion OK.',
+        check: recipe.warnings.length ? `Fix: ${recipe.warnings[0]}` : 'Motion OK.',
         stack: [],
         partRefs: [],
         pinIds: []

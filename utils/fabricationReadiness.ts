@@ -212,7 +212,7 @@ export const motionFix = (
     if (link) return link;
     // The longest links do not reach from one end gear to the other.
     if (mechanism.type === 'gear_linkage') return 'Fix: use fewer or smaller gears.';
-    return warning.startsWith('No motion') ? 'No full motion. Try reset or smaller links.' : 'Motion may jam. Try a smaller move.';
+    return warning.startsWith('No motion') ? 'No full motion. Use Fit motion or shorter links.' : 'Motion may jam. Try a smaller move.';
 };
 
 export const physicalTolerance = (value: number) => Math.max(1, Math.abs(value) * 0.03);

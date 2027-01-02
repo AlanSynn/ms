@@ -145,7 +145,7 @@ assert.match(declarationsFor(indexCoarse, '.context-help-trigger::after'), /inse
 assert.match(declarationsFor(indexCoarse, 'input[type=range]'), /height:\s*2\.75rem/, 'a slider is 44px tall for a finger');
 assert.match(declarationsFor(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '.app-shell'), /height:\s*100dvh/, 'the shell fits the visible Safari viewport, not the toolbar-covered 100vh');
 assert.match(
-  declarationsFor(atRuleBodies(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '@media (min-width: 901px)'), '.app-shell'),
+  declarationsFor(atRuleBodies(atRuleBodies(indexCss, '@supports (height: 100dvh)'), '@media (min-width: 56.3125rem)'), '.app-shell'),
   /height:\s*100dvh/,
   'only the wide shell takes the viewport height; at 900px and below (iPad portrait) the stacked page scrolls as a document',
 );

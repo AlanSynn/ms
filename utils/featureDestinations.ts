@@ -41,7 +41,7 @@ const commandAliases: Partial<Record<AppCommandId, readonly string[]>> = {
   'project.resetLesson': ['reset starter', 'restore lesson', 'reset lesson'],
   'edit.undo': ['go back', 'fix my last change', 'reverse my last change', 'undo mistake', 'take back change'],
   'edit.redo': ['put change back', 'redo change'],
-  'view.fit': ['fit view', 'see everything', 'center canvas', 'whole drawing', 'zoom to fit'],
+  'view.fit': ['fit view', 'reset view', 'see everything', 'center canvas', 'whole drawing', 'zoom to fit'],
   'view.zoomIn': ['closer view', 'make view bigger', 'zoom closer'],
   'view.zoomOut': ['farther view', 'make view smaller', 'zoom away'],
   'stage.project': ['project files'],

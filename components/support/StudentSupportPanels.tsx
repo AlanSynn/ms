@@ -28,6 +28,6 @@ export const StudentSupportPanels = ({ support, stage }: { support: StudentSuppo
       onClose={support.close} onDiscard={support.discard} />}
     {support.surface === 'whatsNew' && <WhatsNewPanel entries={RELEASE_HISTORY}
       startup={support.startupAnnouncement} onRendered={support.noteRendered}
-      onReveal={support.reveal} onClose={support.close} />}
+      onReveal={support.reveal} onClose={support.close} notice={support.notice} />}
   </SupportDialog>;
 };

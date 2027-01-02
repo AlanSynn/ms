@@ -22,7 +22,10 @@ export type ProjectImportWorkerResponse =
 
 export const runProjectImportJob = async (file: File) => {
   validateProjectImportFile(file, { allowHistory: true });
-  const document = JSON.parse(await file.text());
+  const text = await file.text();
+  let document;
+  // The parser's own words help nobody in a classroom.
+  try { document = JSON.parse(text); } catch { throw new Error('This file is not a MotionCraft project, or it is damaged. Choose another file.'); }
   if (!document?.history && file.size > 12 * 1024 * 1024) throw new Error('Project file is larger than the 12 MB current-state limit.');
   const { project, history } = await readPortableProjectBundle(document);
   return { project, history, sourceName: file.name };

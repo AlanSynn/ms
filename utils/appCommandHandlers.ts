@@ -68,7 +68,6 @@ export const createAppCommandHandlers = ({
   "view.zoomIn": () => zoomCanvas(1.2),
   "view.zoomOut": () => zoomCanvas(1 / 1.2),
   "view.fit": fitCanvas,
-  "view.reset": fitCanvas,
   "workspace.saveLayout": saveWorkspaceLayout,
   "workspace.restoreLayout": restoreWorkspaceLayout,
   "workspace.resetLayout": resetWorkspaceLayout,

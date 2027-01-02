@@ -10,7 +10,7 @@ import { jointOfOutput, mechanismParts, partLines, type MechanismPart, type Part
 import { isBoardFixedCoordRole, referenceRecipeForType, referenceStepCoordinateCallout, type ReferenceAssemblyStep } from './mechanismReference';
 import { preferredMotionJointId } from './motion';
 import { objectOnTwoPins } from './objectSteps';
-import { sampleFeasibleRange } from './fabricationReadiness';
+import { motionFix, sampleFeasibleRange } from './fabricationReadiness';
 import { mechanismOutputBindings, mechanismOutputPortForBinding, resolvedMechanismOutputBindings } from './mechanismBindings';
 
 export const recipeBoardCallout = (recipe: Pick<FabricationRecipe, 'boardCoordinate' | 'board'>) =>
@@ -353,7 +353,7 @@ export const createFabricationRecipe = (project: ProjectState, mechanism: Mechan
     const warnings = [...new Set([
         ...(mechanism.warnings ?? []),
         ...((mechanism.fabricationMetadata as { warnings?: string[] } | undefined)?.warnings ?? []),
-        ...(range.warning ? [range.warning] : []),
+        ...(range.warning ? [motionFix(mechanism, project.settings.physicalKit, range)!.replace(/^Fix: /, '')] : []),
         ...bindings.flatMap(binding => {
             const part = binding.targetPartId ? project.parts[binding.targetPartId] : undefined;
             const sceneObject = binding.targetSceneObjectId ? project.sceneObjects[binding.targetSceneObjectId] : undefined;

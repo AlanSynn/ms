@@ -380,7 +380,6 @@ const expectedAppCommandIds = [
   'view.zoomIn',
   'view.zoomOut',
   'view.fit',
-  'view.reset',
   'workspace.saveLayout',
   'workspace.restoreLayout',
   'workspace.resetLayout',
@@ -407,7 +406,7 @@ assert.deepEqual(APP_MENU_GROUPS.map(group => ({
 })), [
   { id: 'file', label: 'Project', commandIds: ['project.new', 'project.save', 'project.open', 'project.recoverAutosave', 'project.versions', 'project.keepVersion', 'project.resetLesson'] },
   { id: 'edit', label: 'Edit', commandIds: ['edit.undo', 'edit.redo'] },
-  { id: 'view', label: 'View', commandIds: ['view.zoomIn', 'view.zoomOut', 'view.fit', 'view.reset', 'workspace.saveLayout', 'workspace.restoreLayout', 'workspace.resetLayout'] },
+  { id: 'view', label: 'View', commandIds: ['view.zoomIn', 'view.zoomOut', 'view.fit', 'workspace.saveLayout', 'workspace.restoreLayout', 'workspace.resetLayout'] },
   { id: 'go', label: 'Go', commandIds: ['stage.project', 'stage.character', 'stage.path', 'stage.foundry', 'stage.design', 'stage.blueprint', 'stage.assembly'] },
   { id: 'options', label: 'Options', commandIds: ['options.preferences'] },
   { id: 'help', label: 'Help', commandIds: ['help.findFeature', 'help.feedback', 'help.whatsNew', 'help.shortcuts', 'help.about'] }
