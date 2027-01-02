@@ -23,7 +23,7 @@ export const LEGO_TECHNIC: KitDefinition = {
     format: KIT_FORMAT,
     version: KIT_VERSION,
     id: 'lego-technic',
-    revision: 2,
+    revision: 3,
     name: 'LEGO® Technic',
     holes: { made: 'ready', pitchMm: 8, strips: [3, 5, 7, 9, 11, 13, 15] },
     // 3673 holds two beams; 32556 holds three.
@@ -46,6 +46,8 @@ export const LEGO_TECHNIC: KitDefinition = {
             5: 'Liftarm 1×5 (32316)',
             7: 'Liftarm 1×7 (32524)',
             9: 'Liftarm 1×9 (40490)',
+            11: 'Liftarm 1×11 (32525)',
+            13: 'Liftarm 1×13 (41239)',
             15: 'Liftarm 1×15 (32278)'
         },
         gear: { 8: 'Gear 8 Tooth (3647)', 24: 'Gear 24 Tooth (3648)', 40: 'Gear 40 Tooth (3649)' },
