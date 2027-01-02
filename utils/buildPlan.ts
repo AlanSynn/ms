@@ -8,6 +8,7 @@ import { buildMechanismGeometryV1, buildPlanMotionPathsV1, heldByMechanism } fro
 import { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 import { buildObjectBuildSectionV1 } from './buildPlanObjects';
 import { kitBuildForPlan } from './kitBuild';
+import { isPinned } from './kitBuildSteps';
 import { mechanismParts, PAPER_FASTENER, partLines, standParts } from './mechanismParts';
 import {
     BUILD_PLAN_SCHEMA_V1,
@@ -21,6 +22,7 @@ import {
 export * from './buildPlanTypes';
 export { buildPlanArtworkSourceDigest } from './buildPlanArtwork';
 export { buildPlanLaneForExportMode } from './buildPlanSteps';
+export { kitCheckForMechanism } from './kitDesignCheck';
 
 export type BuildPlanOptionsV1 = {
     scope?: BuildPlanScopeV1;
@@ -304,6 +306,12 @@ export const buildPlanPartLines = ({ kitBuild, mechanisms, character, profile }:
     const joints = character.freePivots.filter(({ mechanismId }) => !mechanismId).length;
     if (joints) add({ name: PAPER_FASTENER, quantity: joints });
     return [...lines].map(([name, quantity]) => ({ name, quantity }));
+};
+
+/** Whether the kit of this project builds it and has a hole for everything that holds what stays still, so that nobody has to hold it by hand. */
+export const kitHoldsStill = (project: ProjectState) => {
+    const { blockers, characterPins } = createBuildPlanV1(project).kitBuild!;
+    return !blockers.length && characterPins.every(isPinned);
 };
 
 /** The design mechanism a kit build copies, as its project mechanism id (docs/kit-pilot.md). */

@@ -23,7 +23,7 @@ import {
   downloadBlob,
   lessonOnBoard,
 } from "../utils/project";
-import { guideProject } from "../runtime/guideProject";
+import { guideProject, waitForKitChecks } from "../runtime/guideProject";
 import { isNoConnection, NO_CONNECTION } from "../runtime/siteAnswers";
 import { isMechanismTypeEnabled } from "../utils/mechanismTemplates";
 import {
@@ -253,6 +253,7 @@ export const useAppProjectCommands = ({
     }
     const lessonProjectBase = preparedProject ?? await guideProject(lesson.id).catch(notHere);
     if (!lessonProjectBase) return false;
+    await waitForKitChecks(project.settings.physicalKit.buildKit);
     // Guides open as fresh projects, but session settings the user already
     // chose (e.g. the performance preset) must survive the swap.
     const lessonProject = lessonOnBoard(lessonProjectBase, { ...lessonProjectBase.settings, ...project.settings });
@@ -281,6 +282,7 @@ export const useAppProjectCommands = ({
     }
     const guide = await guideProject(lesson.id).catch(notHere);
     if (!guide) return;
+    await waitForKitChecks(project.settings.physicalKit.buildKit);
     const resetProject = lessonOnBoard(guide, project.settings);
     if (!await confirmReplacement("Reset this lesson to its original start", resetLesson, { reason: 'before-reset' }, project)) {
       return;

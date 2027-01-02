@@ -74,6 +74,27 @@ test.describe('kit pilot', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a guide takes a place where the kit holds the body, also after Reset', async ({ page }) => {
+    const errors = pageErrors(page);
+    page.on('dialog', dialog => dialog.accept());
+    await openLesson(page, 'stepping-tiger');
+    await page.getByTestId('workflow-stage-options').click();
+    await page.getByLabel('Build with').selectOption('lego-technic');
+    const expectHeld = async () => {
+      await page.getByTestId('workflow-stage-blueprint').click();
+      await expect(page.getByTestId('blueprint-control-panel')).toContainText('Ready.');
+      await page.getByTestId('workflow-stage-assembly').click();
+      await page.getByTestId('assembly-step-list').getByRole('button', { name: /Fix Body/ }).click();
+      await expect(page.getByTestId('assembly-kit-instruction')).toHaveText(/^Put Body on axles through cross-beam holes \d+ and \d+, with \d bushes behind it on each\. Add 1 bush behind the cross beam and 1 in front of Body on each, so that it stays there\.$/);
+    };
+    await expectHeld();
+    await page.getByTestId('workflow-stage-character').click();
+    await page.getByTestId('character-make-it-yours').getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByTestId('status-bar')).toContainText('Lesson reset');
+    await expectHeld();
+    expect(errors).toEqual([]);
+  });
+
   test('DazzLinks beams: a ruler measurement, then gear cards say Printed gears', async ({ page }) => {
     const errors = pageErrors(page);
     await openLesson(page, 'spin-gears');

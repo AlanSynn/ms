@@ -1,19 +1,21 @@
 import assert from 'node:assert/strict';
 import type { ProjectState } from '../types';
-import { createBuildPlanV1 } from '../utils/buildPlan';
+import { createBuildPlanV1, kitHoldsStill } from '../utils/buildPlan';
 import { physicalKitPreset } from '../utils/coordinates';
 import { validateForFabrication } from '../utils/fabricationValidation';
 import { DAZZLINKS_BEAMS, LEGO_TECHNIC } from '../utils/kitCatalog';
+import { isPinned } from '../utils/kitBuildSteps';
 import { kitWithMeasurement, type KitDefinition } from '../utils/kitDefinition';
 import { motionPreviewForProject } from '../utils/motion';
 import { preferredMotionJointId } from '../utils/motionChains';
 import { createGuideProject } from '../utils/guideFigures';
 import { fitMechanismToTargetPath } from '../utils/mechanismRecommendations';
-import { applyProjectAction, classroomLessonById, CLASSROOM_LESSONS, createDefaultMechanism, createEmptyProject, lessonOnBoard, loadProjectSnapshot, nextInLesson, resetProjectToLessonBaseline } from '../utils/project';
+import { applyProjectAction, classroomLessonById, CLASSROOM_LESSONS, createDefaultMechanism, createEmptyProject, guideChecks, lessonOnBoard, loadProjectSnapshot, nextInLesson, resetProjectToLessonBaseline } from '../utils/project';
 import { serializeProject } from '../utils/projectSerialization';
 import { isMechanismTypeEnabled } from '../utils/mechanismTemplates';
 
-/** Every guide is ready to build as it opens, on every board that Options offers and with every kit, whichever comes first. */
+/** Every guide is ready to build as it opens, on every board that Options offers and with every kit, whichever comes first. A kit holds what stays still. */
+guideChecks.kitHoldsStill = kitHoldsStill;
 
 const measured = kitWithMeasurement(DAZZLINKS_BEAMS, { pitchMm: 25.4, jointWidthMm: 6.35 });
 assert(measured.ok);
@@ -42,6 +44,8 @@ const foldAt = (project: ProjectState, limb: [string, string, string], angle: nu
 };
 const made = ({ mechanisms, paths }: ProjectState) => JSON.stringify([mechanisms.map(({ anchorX, anchorY, groundLength, crankLength, couplerLength, rockerLength }) => [anchorX, anchorY, groundLength, crankLength, couplerLength, rockerLength]), Object.values(paths).map(({ points }) => points)]);
 
+/** Where somebody has to hold the body in front of the mechanism, because no place where the limb folds as well has holes for it. */
+const byHand = new Set<string>();
 for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<keyof typeof BOARDS>) for (const [kitName, kit] of Object.entries(KITS)) {
     const settings = withKit(withBoard(createEmptyProject(), board), kit).settings;
     const opened = lessonOnBoard(createGuideProject(id), settings);
@@ -55,7 +59,9 @@ for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<ke
     for (const [way, project] of Object.entries(ways)) {
         const what = `${id}, ${board}, ${kitName}, ${way}`;
         assert.deepEqual(validateForFabrication(project).errors, [], `${what}: ready to build`);
-        assert.deepEqual(createBuildPlanV1(project).kitBuild?.blockers ?? [], [], `${what}: the kit builds it`);
+        const { blockers, characterPins } = createBuildPlanV1(project).kitBuild ?? { blockers: [], characterPins: [] };
+        assert.deepEqual(blockers, [], `${what}: the kit builds it`);
+        if (!characterPins.every(isPinned)) byHand.add(`${id}, ${board}, ${kitName}`);
         assert.equal(made(project), made(opened), `${what}: the same build, however it came to this`);
         for (let step = 0; step < 24; step += 1) assert.deepEqual(motionPreviewForProject(project, project.mechanisms, step * Math.PI / 12).warnings, {}, `${what}: the character reaches it all the way round`);
     }
@@ -68,6 +74,8 @@ for (const { id } of guides) for (const board of Object.keys(BOARDS) as Array<ke
     // Back on the board and with the kit it had, it is what it was.
     assert.equal(made(withKit(withBoard(ways['the board changed'], '15 x 15'), undefined)), made(createGuideProject(id)), `${id}: back from ${board} and ${kitName}`);
 }
+
+assert.deepEqual([...byHand], ['spin-gears, 25 mm, LEGO']);
 
 // What a guide offers to do next can be drawn, fitted and built on every board: here the part goes to and fro by 20 degrees. With a
 // kit the guide offers nothing, and it stops when the path is there.
@@ -103,6 +111,15 @@ assert.equal(withBoard(moved, '12 x 12').mechanisms[0].anchorX, -120, 'a mechani
 const bird = createGuideProject('flying-bird');
 const pushed = applyProjectAction(bird, { type: 'upsert_scene_object', object: { ...bird.sceneObjects.bird, fillColor: '#123456' } });
 assert.equal(withBoard(pushed, '12 x 12').sceneObjects.bird.fillColor, '#123456');
+
+// Up to 0.0.38, and as long as that check is not here, a guide takes the closest place. It is still the guide's own when the board changes.
+delete guideChecks.kitHoldsStill;
+const closest = withKit(createGuideProject('stepping-tiger'), LEGO_TECHNIC);
+guideChecks.kitHoldsStill = kitHoldsStill;
+const held = withKit(createGuideProject('stepping-tiger'), LEGO_TECHNIC);
+assert(!kitHoldsStill(closest) && kitHoldsStill(held));
+assert.equal(made(loadProjectSnapshot(JSON.parse(serializeProject(closest)))), made(closest), 'its file opens as it was');
+assert.equal(made(withBoard(closest, '12 x 12')), made(withBoard(held, '12 x 12')));
 
 // A browser backup can hold a kit that nobody can read. Another kit can still be chosen, and the guide is ready with it.
 const unreadable = { ...LEGO_TECHNIC, id: 'kit-d0d0d0d0d0d0', holes: { made: 'ready', pitchMm: 8 } } as unknown as KitDefinition;
